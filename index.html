@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prep inventory</title>
+<meta name="claude:search" content="A large-print home inventory app for emergency and pantry supplies stored in numbered bins. Add a bin with a three-digit number, list what is inside and how much, and the app sorts everything into food, water, medical, tools, hygiene and power. Search for any item to see which bin holds it, see combined totals, and download the full list as a printable spreadsheet. Plain stone and black design with big buttons, like a storeroom ledger.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#ffffff,#24211e);--ink:light-dark(#111,#f3f0ea);--soft:light-dark(#4a4540,#c4bdb3);
+--line:light-dark(#cfc9c0,#3b3630);--acc:#c8371e;--accink:#fff;--warn:light-dark(#a3260f,#ff8a70)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:18px/1.5 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1100px;margin:0 auto}
+header{background:var(--ink);color:var(--bg);padding-block:22px 20px}
+header h1{margin:0;font-size:clamp(32px,6vw,48px);line-height:1.05;font-weight:800}
+#sum{margin:6px 0 16px;font-size:18px;opacity:.85}
+#q{width:100%;font:inherit;font-size:22px;padding:16px 18px;border-radius:14px;border:3px solid transparent;background:var(--bg);color:var(--ink)}
+#q:focus{outline:none;border-color:var(--acc)}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:2px solid var(--line)}
+nav .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding-block:8px}
+nav button{font:inherit;font-weight:700;font-size:18px;min-height:56px;border:0;border-radius:12px;background:transparent;color:var(--ink);cursor:pointer}
+nav button[aria-current=page]{background:var(--acc);color:var(--accink)}
+main{padding-block:20px 80px}
+section[hidden]{display:none}
+h2{font-size:30px;line-height:1.1;margin:4px 0 14px}
+h3{font-size:22px;margin:26px 0 8px}
+p.note{color:var(--soft);margin:4px 0 14px}
+button,.btn{font:inherit;font-weight:700;min-height:52px;padding:10px 20px;border-radius:12px;border:2px solid var(--ink);background:var(--panel);color:var(--ink);cursor:pointer}
+button.main{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+button.plain{border-color:var(--line)}
+button.danger{color:var(--warn);border-color:var(--warn)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select{font:inherit;font-size:18px;min-height:52px;padding:8px 12px;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--ink);width:100%}
+label{display:block;font-weight:700;font-size:16px;margin-bottom:4px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.bins{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px;margin-top:14px}
+.bin{display:block;text-align:left;width:100%;background:var(--panel);border:2px solid var(--line);border-radius:16px;padding:16px 18px;min-height:0}
+.bin b{display:block;font-size:40px;line-height:1;font-weight:800}
+.bin span{display:block;font-weight:400;color:var(--soft);margin-top:6px}
+.bin .cats{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
+.chip{display:inline-block;font-size:14px;font-weight:700;padding:2px 10px;border-radius:99px;color:#fff;white-space:nowrap}
+.c-food{background:#b5541a}.c-water{background:#1f62b5}.c-medical{background:#c8371e}.c-tools{background:#4d4a46}.c-hygiene{background:#7a3fa0}.c-power{background:#8a6a00}.c-other{background:#5e6b6e}
+.list{background:var(--panel);border-radius:16px;border:2px solid var(--line);overflow:hidden}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:14px 16px;border-top:1px solid var(--line)}
+.it:first-child{border-top:0}
+.it .n{font-weight:700;font-size:20px;overflow-wrap:anywhere}
+.it .m{color:var(--soft);font-size:16px}
+.qty{display:flex;align-items:center;gap:6px}
+.qty button{min-width:52px;padding:0;font-size:26px;line-height:1}
+.qty output{min-width:64px;text-align:center;font-size:22px;font-weight:800}
+.qty small{display:block;font-size:13px;font-weight:400;color:var(--soft)}
+.res{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;padding:14px 16px}
+.res:first-child{border-top:0}
+.res .where{font-size:26px;font-weight:800;text-align:right;line-height:1.1}
+.res .where small{display:block;font-size:13px;font-weight:600;color:var(--soft)}
+.exp{color:var(--warn);font-weight:700}
+.binhead{display:flex;flex-wrap:wrap;align-items:end;gap:14px;margin:12px 0 16px}
+.binhead .code{font-size:clamp(56px,14vw,96px);font-weight:800;line-height:.9;background:var(--acc);color:#fff;padding:10px 18px 8px;border-radius:16px}
+.binhead .lab{font-size:24px;font-weight:700}
+form.add{background:var(--panel);border:2px solid var(--ink);border-radius:16px;padding:16px;margin:18px 0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+form.add .f-name{grid-column:span 6}form.add .f-qty{grid-column:span 2}form.add .f-unit{grid-column:span 4}
+form.add .f-cat{grid-column:span 3}form.add .f-exp{grid-column:span 3}form.add .f-go{grid-column:span 6}
+form.add h3{grid-column:span 6;margin:0}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
+.filters button{min-height:48px;padding:6px 16px;border-color:var(--line)}
+.filters button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:16px;overflow:hidden}
+th,td{text-align:left;padding:12px 14px;border-top:1px solid var(--line);vertical-align:top}
+th{font-size:15px;color:var(--soft);border-top:0}
+td.t{font-size:22px;font-weight:800;white-space:nowrap}
+tr.cat td{background:var(--ink);color:var(--bg);font-weight:800;font-size:20px}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin:16px 0}
+.big button{min-height:110px;font-size:22px;text-align:left;padding:18px 20px}
+.big button span{display:block;font-size:16px;font-weight:400;opacity:.9;margin-top:4px}
+.empty{background:var(--panel);border:2px dashed var(--line);border-radius:16px;padding:28px;text-align:center}
+.empty p{font-size:20px;margin:0 0 14px}
+.banner{background:#f4d35e;color:#111;padding:10px 16px;border-radius:12px;margin-bottom:14px;font-weight:600}
+#dlg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px;z-index:20}
+#dlg[hidden]{display:none}
+#dlg .box{background:var(--panel);color:var(--ink);border-radius:18px;padding:22px;width:min(100%,520px);max-height:90vh;overflow:auto}
+#dlg .box h2{margin-top:0}
+#dlg .grid{display:grid;gap:12px;margin:12px 0 18px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 14px 12px 20px;border-radius:14px;display:flex;gap:12px;align-items:center;z-index:30;font-weight:600;max-width:calc(100% - 32px)}
+#toast[hidden]{display:none}
+#toast button{min-height:44px;background:var(--acc);color:#fff;border:0}
+.err{color:var(--warn);font-weight:700;min-height:1.5em}
+@media(max-width:600px){
+ body{font-size:17px}
+ table{font-size:16px}
+ .stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack tr.cat{padding:0}
+ .stack td{display:flow-root;border:0;padding:3px 14px;padding-inline-start:6.5em;text-align:start}
+ .stack tr.cat td{padding:10px 14px}
+ .stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--soft);font-size:14px;font-weight:600}
+ .stack tr td:first-child{border-top:1px solid var(--line);padding-top:10px}
+ .stack td:empty{display:none}
+ form.add .f-cat,form.add .f-exp{grid-column:span 6}
+ nav button{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+ <h1>Prep inventory</h1>
+ <p id="sum">Loading your bins…</p>
+ <input id="q" type="search" placeholder="Find an item… (try: rice, batteries, bandages)" aria-label="Find an item" autocomplete="off">
+</div></header>
+<nav class="band" aria-label="Sections"><div class="wrap">
+ <button data-v="find">Find</button>
+ <button data-v="bins">Bins</button>
+ <button data-v="totals">Totals</button>
+ <button data-v="print">Print</button>
+</div></nav>
+
+<main class="band"><div class="wrap">
+ <div id="banner"></div>
+
+ <section id="v-find">
+  <h2 id="findTitle">Find an item</h2>
+  <p class="note" id="findNote">Type in the box above. Every bin that holds a match is shown, with how many are in each.</p>
+  <div id="findOut"></div>
+ </section>
+
+ <section id="v-bins" hidden>
+  <div class="row" style="justify-content:space-between">
+   <h2 style="margin:0">Bins</h2>
+   <button class="main" id="newBin">+ New bin</button>
+  </div>
+  <div id="binsOut"></div>
+ </section>
+
+ <section id="v-bin" hidden>
+  <button class="plain" id="back">← All bins</button>
+  <div class="binhead">
+   <div class="code" id="bCode"></div>
+   <div><div class="lab" id="bLab"></div><div class="note" id="bCount"></div></div>
+  </div>
+  <div class="row">
+   <button class="plain" id="editBin">Rename / move bin</button>
+   <button class="danger" id="delBin">Delete bin</button>
+  </div>
+  <form class="add" id="addForm" autocomplete="off">
+   <h3>Add an item to this bin</h3>
+   <div class="f-name"><label for="aName">Item</label><input id="aName" list="names" placeholder="e.g. Canned green beans" required></div>
+   <div class="f-qty"><label for="aQty">How many</label><input id="aQty" type="number" inputmode="decimal" min="0" step="any" value="1"></div>
+   <div class="f-unit"><label for="aUnit">Unit</label><input id="aUnit" list="units" placeholder="cans, lbs, boxes…"></div>
+   <div class="f-cat"><label for="aCat">Sort into</label><select id="aCat"></select></div>
+   <div class="f-exp"><label for="aExp">Expires (optional)</label><input id="aExp" type="date"></div>
+   <div class="f-go"><button class="main" style="width:100%">Add to bin</button></div>
+  </form>
+  <h3 id="inTitle">In this bin</h3>
+  <div id="binItems"></div>
+ </section>
+
+ <section id="v-totals" hidden>
+  <h2>Everything, added up</h2>
+  <p class="note">Same items in different bins are combined. Tap a category to show only that one.</p>
+  <div class="filters" id="filters"></div>
+  <div id="totOut"></div>
+ </section>
+
+ <section id="v-print" hidden>
+  <h2>Print or save the list</h2>
+  <p class="note">The spreadsheet has a master list sorted by category, a page for every bin, and a page for each category. Open it in Excel, Numbers or Google Sheets and print.</p>
+  <div class="big">
+   <button class="main" id="dlXlsx">Download spreadsheet<span>Excel file (.xlsx) for printing</span></button>
+   <button id="dlHtml">Download print page<span>Large-print list, opens in any browser</span></button>
+   <button id="copyList">Copy list<span>Paste into Excel, Sheets, Notes or a text</span></button>
+  </div>
+  <p class="err" id="dlMsg" role="status"></p>
+ </section>
+</div></main>
+
+<datalist id="names"></datalist>
+<datalist id="units"><option>cans</option><option>jars</option><option>boxes</option><option>bags</option><option>bottles</option><option>gallons</option><option>lbs</option><option>oz</option><option>packs</option><option>rolls</option><option>pouches</option><option>buckets</option><option>each</option></datalist>
+
+<div id="dlg" hidden role="dialog" aria-modal="true"><div class="box" id="dlgBox"></div></div>
+<div id="toast" hidden role="status"><span id="toastMsg"></span><button id="toastUndo">Undo</button></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CATS=[
+ {k:'food',n:'Food',w:'rice beans bean soup flour sugar salt pasta noodle oat coffee tea honey peanut tuna spam corn peas meat milk mre freeze dried cereal oil spice jerky cracker fruit vegetable veggie wheat chili stew canned can ham chicken beef potato sauce tomato butter powdered yeast baking'},
+ {k:'water',n:'Water',w:'water purif purifier filter tablets aquatab'},
+ {k:'medical',n:'Medical',w:'bandage band-aid bandaid gauze aspirin ibuprofen advil tylenol acetaminophen antibiotic neosporin ointment first aid thermometer vitamin alcohol peroxide medicine meds pill splint tourniquet benadryl allergy cough cold prescription insulin gloves mask antiseptic iodine'},
+ {k:'tools',n:'Tools',w:'hammer saw knife axe hatchet shovel wrench screwdriver pliers rope paracord duct tarp multitool multi-tool drill nail screw crowbar tool zip ties sharpener bucket'},
+ {k:'hygiene',n:'Hygiene',w:'soap toothpaste toothbrush toilet paper shampoo bleach wipes deodorant trash bag sanitizer towel tissue diaper razor floss detergent feminine'},
+ {k:'power',n:'Power & light',w:'battery batteries flashlight lantern candle propane fuel gas gasoline kerosene generator lighter matches solar radio charger headlamp butane'},
+ {k:'other',n:'Other',w:''}];
+const CAT=Object.fromEntries(CATS.map(c=>[c.k,c]));
+const guess=name=>{const toks=name.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+ const hit=w=>toks.some(t=>t===w||t===w+'s'||t===w+'es'||(w.length>=4&&t.startsWith(w)));
+ for(const c of CATS)for(const w of c.w.split(/[ -]/))if(w&&hit(w))return c.k;return 'other'};
+const chip=k=>`<span class="chip c-${k}">${esc((CAT[k]||CAT.other).n)}</span>`;
+const pad=n=>String(n).padStart(3,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const soon=()=>{const d=new Date();d.setDate(d.getDate()+90);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtDate=s=>{if(!s)return '';const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})};
+const expTxt=s=>{if(!s)return '';if(s<today())return `<span class="exp">Expired ${esc(fmtDate(s))}</span>`;if(s<=soon())return `<span class="exp">Expires ${esc(fmtDate(s))}</span>`;return 'Expires '+esc(fmtDate(s))};
+const num=n=>{const x=Math.round(Number(n)*100)/100;return isFinite(x)?String(x):'0'};
+const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
+
+// ---- state ----
+let bins=[];          // [{code,label,items:[{id,name,qty,unit,cat,exp}]}]
+let db=null,mode='wait',view='find',openCode=null,filt='all',catTouched=false;
+const byCode=c=>bins.find(b=>b.code===c);
+const LS='prep-inventory-bins-v1';
+
+// ---- saving ----
+const queue={};
+function persist(bin){
+ bin.updated=Date.now();
+ if(mode==='local'){try{localStorage.setItem(LS,JSON.stringify(bins))}catch(e){toast('Could not save on this device')}return}
+ if(!db)return;
+ const data=JSON.parse(JSON.stringify(bin));
+ queue[bin.code]=(queue[bin.code]||Promise.resolve()).then(()=>db.doc('bins/'+bin.code).set(data)).catch(()=>toast('Could not save. Check your connection.'));
+}
+function remove(code){
+ if(mode==='local'){try{localStorage.setItem(LS,JSON.stringify(bins))}catch(e){}return}
+ if(!db)return;
+ queue[code]=(queue[code]||Promise.resolve()).then(()=>db.doc('bins/'+code).delete()).catch(()=>toast('Could not delete. Check your connection.'));
+}
+
+// ---- toast with undo ----
+let undoFn=null,tt=0;
+function toast(msg,undo){$('toastMsg').textContent=msg;undoFn=undo||null;$('toastUndo').hidden=!undo;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>{$('toast').hidden=true;undoFn=null},undo?7000:4000)}
+$('toastUndo').addEventListener('click',()=>{const f=undoFn;$('toast').hidden=true;undoFn=null;f&&f()});
+
+// ---- dialog ----
+function dialog(html,onReady){$('dlgBox').innerHTML=html;$('dlg').hidden=false;onReady&&onReady($('dlgBox'));const f=$('dlgBox').querySelector('input,select,button');f&&f.focus()}
+function closeDlg(){$('dlg').hidden=true;$('dlgBox').innerHTML=''}
+$('dlg').addEventListener('click',e=>{if(e.target.id==='dlg')closeDlg()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dlg').hidden)closeDlg()});
+function ask(title,text,yes,fn){dialog(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="row"><button class="danger" id="dYes">${esc(yes)}</button><button class="plain" id="dNo">Cancel</button></div>`,b=>{b.querySelector('#dYes').onclick=()=>{closeDlg();fn()};b.querySelector('#dNo').onclick=closeDlg})}
+
+// ---- views ----
+function show(v,code){
+ view=v;if(code!==undefined)openCode=code;
+ for(const s of ['find','bins','bin','totals','print'])$('v-'+s).hidden=s!==v;
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',(b.dataset.v===v||(v==='bin'&&b.dataset.v==='bins'))?'page':'false'));
+ render();scrollTo({top:0});snap();
+}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.v)));
+
+function allItems(){const out=[];for(const b of bins)for(const it of b.items)out.push({...it,bin:b});return out}
+
+function render(){
+ const items=allItems();
+ const count=items.reduce((a,i)=>a+(Number(i.qty)||0),0);
+ $('sum').textContent=mode==='wait'?'Loading your bins…':`${bins.length} ${bins.length===1?'bin':'bins'} · ${items.length} kinds of items · ${num(count)} things in all`;
+ $('banner').innerHTML=mode==='local'?'<div class="banner">Saving on this device only. Sign in to Claude to keep the list safe and see it on other phones.</div>':mode==='slow'?'<div class="banner">Still connecting to your saved list…</div>':'';
+ $('names').innerHTML=[...new Set(items.map(i=>i.name))].sort().map(n=>`<option value="${esc(n)}">`).join('');
+ if(view==='find')renderFind(items);
+ if(view==='bins')renderBins();
+ if(view==='bin')renderBin();
+ if(view==='totals')renderTotals(items);
+}
+
+function renderFind(items){
+ const q=$('q').value.trim().toLowerCase();
+ if(!q){
+  $('findTitle').textContent='Find an item';
+  $('findNote').textContent='Type in the box above. Every bin that holds a match is shown, with how many are in each.';
+  const exp=items.filter(i=>i.exp&&i.exp<=soon()).sort((a,b)=>a.exp<b.exp?-1:1);
+  $('findOut').innerHTML=bins.length?(exp.length?`<h3>Use soon: expired or expiring in 90 days</h3><div class="list">${exp.map(resRow).join('')}</div>`:'')+`<h3>Look by category</h3><div class="filters">${CATS.map(c=>`<button data-cat="${c.k}">${esc(c.n)}</button>`).join('')}</div>`
+   :emptyState();
+  return;
+ }
+ const terms=q.split(/\s+/);
+ const hits=items.filter(i=>{const s=(i.name+' '+(i.unit||'')+' '+CAT[i.cat]?.n+' bin '+i.bin.code+' '+(i.bin.label||'')).toLowerCase();return terms.every(t=>s.includes(t))})
+  .sort((a,b)=>a.name.localeCompare(b.name)||a.bin.code.localeCompare(b.bin.code));
+ const tot={};for(const h of hits){const k=h.name.toLowerCase()+'|'+(h.unit||'');tot[k]=(tot[k]||0)+Number(h.qty||0)}
+ $('findTitle').textContent=hits.length?`${hits.length} ${hits.length===1?'match':'matches'}`:'Nothing found';
+ $('findNote').textContent=hits.length?'Tap a row to open that bin.':'Check the spelling, or try a shorter word.';
+ $('findOut').innerHTML=hits.length?`<div class="list">${hits.map(resRow).join('')}</div>`:'';
+}
+function resRow(i){return `<button class="res" data-open="${esc(i.bin.code)}"><div><div class="n" style="font-size:20px;font-weight:700">${esc(i.name)}</div><div class="m" style="color:var(--soft);font-size:16px;font-weight:400">${esc(num(i.qty))} ${esc(i.unit||'')} · ${chip(i.cat)} ${i.exp?'· '+expTxt(i.exp):''}</div></div><div class="where"><small>Bin</small>${esc(i.bin.code)}</div></button>`}
+
+function emptyState(){return `<div class="empty"><p>No bins yet. Start by labeling a bin with a number, like 001, then list what is inside.</p><button class="main" data-act="new">+ Add the first bin</button></div>`}
+
+function renderBins(){
+ if(!bins.length){$('binsOut').innerHTML=mode==='wait'?'<p class="note">Loading…</p>':`<div style="margin-top:14px">${emptyState()}</div>`;return}
+ const sorted=[...bins].sort((a,b)=>a.code.localeCompare(b.code));
+ $('binsOut').innerHTML=`<div class="bins">${sorted.map(b=>{const cats=[...new Set(b.items.map(i=>i.cat))];return `<button class="bin" data-open="${esc(b.code)}"><b>${esc(b.code)}</b><span>${esc(b.label||'No label')}</span><span>${b.items.length} ${b.items.length===1?'item':'items'}</span><div class="cats">${cats.map(chip).join('')}</div></button>`}).join('')}</div>`;
+}
+
+function renderBin(){
+ const b=byCode(openCode);
+ if(!b){if(mode!=='wait')show('bins');return}
+ $('bCode').textContent=b.code;
+ $('bLab').textContent=b.label||'No label yet';
+ $('bCount').textContent=`${b.items.length} ${b.items.length===1?'item':'items'}`;
+ $('inTitle').hidden=!b.items.length;
+ const its=[...b.items].sort((x,y)=>(x.cat+x.name).localeCompare(y.cat+y.name));
+ $('binItems').innerHTML=its.length?`<div class="list">${its.map(i=>`<div class="it" data-id="${esc(i.id)}"><div><div class="n">${esc(i.name)}</div><div class="m">${chip(i.cat)} ${i.exp?'· '+expTxt(i.exp):''}</div><button class="plain" data-edit="${esc(i.id)}" style="min-height:44px;margin-top:8px;padding:4px 14px;font-size:16px">Edit</button></div><div class="qty"><button class="plain" data-d="-1" aria-label="One less ${esc(i.name)}">−</button><output>${esc(num(i.qty))}<small>${esc(i.unit||'')}</small></output><button class="plain" data-d="1" aria-label="One more ${esc(i.name)}">+</button></div></div>`).join('')}</div>`
+  :'<p class="note">Nothing in this bin yet. Add the first item above.</p>';
+}
+
+function renderTotals(items){
+ const counts={};items.forEach(i=>counts[i.cat]=(counts[i.cat]||0)+1);
+ $('filters').innerHTML=`<button data-f="all" aria-pressed="${filt==='all'}">All (${items.length})</button>`+CATS.filter(c=>counts[c.k]).map(c=>`<button data-f="${c.k}" aria-pressed="${filt===c.k}">${esc(c.n)} (${counts[c.k]})</button>`).join('');
+ const rows=totals(items).filter(r=>filt==='all'||r.cat===filt);
+ if(!rows.length){$('totOut').innerHTML=bins.length?'<p class="note">Nothing here yet.</p>':emptyState();return}
+ let html='<table class="stack"><thead><tr><th>Item</th><th>Total</th><th>Where</th><th>Expires</th></tr></thead><tbody>',last='';
+ for(const r of rows){if(r.cat!==last){html+=`<tr class="cat"><td colspan="4">${esc(CAT[r.cat].n)}</td></tr>`;last=r.cat}
+  html+=`<tr><td><b>${esc(r.name)}</b></td><td class="t">${esc(num(r.qty))} <span style="font-size:16px;font-weight:600">${esc(r.unit)}</span></td><td>${r.where.map(w=>`Bin <b>${esc(w.code)}</b> (${esc(num(w.qty))})`).join(', ')}</td><td>${r.exp?expTxt(r.exp):''}</td></tr>`}
+ $('totOut').innerHTML=html+'</tbody></table>';
+}
+
+function totals(items){
+ const m=new Map();
+ for(const i of items){const k=i.cat+'|'+i.name.trim().toLowerCase()+'|'+(i.unit||'').trim().toLowerCase();
+  let r=m.get(k);if(!r){r={cat:i.cat,name:i.name.trim(),unit:(i.unit||'').trim(),qty:0,where:[],exp:''};m.set(k,r)}
+  r.qty+=Number(i.qty)||0;const w=r.where.find(x=>x.code===i.bin.code);w?w.qty+=Number(i.qty)||0:r.where.push({code:i.bin.code,qty:Number(i.qty)||0});
+  if(i.exp&&(!r.exp||i.exp<r.exp))r.exp=i.exp}
+ const order=Object.fromEntries(CATS.map((c,n)=>[c.k,n]));
+ return [...m.values()].map(r=>(r.where.sort((a,b)=>a.code.localeCompare(b.code)),r)).sort((a,b)=>(order[a.cat]-order[b.cat])||a.name.localeCompare(b.name));
+}
+
+// ---- clicks inside lists ----
+document.addEventListener('click',e=>{
+ const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.open){$('q').blur();show('bin',t.dataset.open);return}
+ if(t.dataset.act==='new'){newBin();return}
+ if(t.dataset.cat){filt=t.dataset.cat;show('totals');return}
+ if(t.dataset.f){filt=t.dataset.f;render();snap();return}
+ if(t.dataset.edit){editItem(t.dataset.edit);return}
+ if(t.dataset.d){const id=t.closest('.it').dataset.id,b=byCode(openCode),it=b&&b.items.find(x=>x.id===id);if(!it)return;
+  it.qty=Math.max(0,Math.round((Number(it.qty)+Number(t.dataset.d))*100)/100);persist(b);
+  t.parentElement.querySelector('output').firstChild.textContent=num(it.qty);render()}
+});
+
+// ---- search ----
+$('q').addEventListener('input',()=>{if(view!=='find')show('find');else{render();snap()}});
+
+// ---- bins ----
+function nextCode(){let n=1;const used=new Set(bins.map(b=>b.code));while(used.has(pad(n))&&n<999)n++;return pad(n)}
+function binForm(title,code,label,go,fn){
+ dialog(`<h2>${esc(title)}</h2><form id="bf"><div class="grid"><div><label for="bfCode">Bin number (3 digits)</label><input id="bfCode" inputmode="numeric" maxlength="3" value="${esc(code)}" style="font-size:28px;font-weight:800"></div><div><label for="bfLab">Label or where it is kept (optional)</label><input id="bfLab" value="${esc(label)}" placeholder="e.g. Garage, top shelf"></div></div><p class="err" id="bfErr"></p><div class="row"><button class="main">${esc(go)}</button><button type="button" class="plain" id="bfNo">Cancel</button></div></form>`,box=>{
+  box.querySelector('#bfNo').onclick=closeDlg;
+  box.querySelector('#bf').onsubmit=e=>{e.preventDefault();const c=box.querySelector('#bfCode').value.trim();
+   if(!/^\d{1,3}$/.test(c)){box.querySelector('#bfErr').textContent='Use a number from 001 to 999.';return}
+   const r=fn(pad(c),box.querySelector('#bfLab').value.trim());if(r){box.querySelector('#bfErr').textContent=r;return}closeDlg()}});
+}
+function newBin(){binForm('New bin',nextCode(),'','Create bin',(code,label)=>{if(byCode(code))return `Bin ${code} already exists.`;const b={code,label,items:[],created:Date.now()};bins.push(b);persist(b);show('bin',code)})}
+$('newBin').addEventListener('click',newBin);
+$('back').addEventListener('click',()=>show('bins'));
+$('editBin').addEventListener('click',()=>{const b=byCode(openCode);if(!b)return;binForm('Rename or move bin',b.code,b.label||'','Save',(code,label)=>{
+ if(code!==b.code&&byCode(code))return `Bin ${code} already exists.`;
+ const old=b.code;b.label=label;if(code!==old){b.code=code;persist(b);remove(old);openCode=code}else persist(b);render()})});
+$('delBin').addEventListener('click',()=>{const b=byCode(openCode);if(!b)return;
+ ask(`Delete bin ${b.code}?`,`This removes the bin and the ${b.items.length} items listed in it.`,'Delete bin',()=>{bins=bins.filter(x=>x!==b);remove(b.code);show('bins');
+  toast(`Bin ${b.code} deleted`,()=>{if(byCode(b.code))return;bins.push(b);persist(b);render()})})});
+
+// ---- items ----
+$('aCat').innerHTML=CATS.map(c=>`<option value="${c.k}">${esc(c.n)}</option>`).join('');
+$('aCat').value='other';
+$('aCat').addEventListener('change',()=>{catTouched=true;snap()});
+$('aName').addEventListener('input',()=>{
+ const v=$('aName').value.trim().toLowerCase();
+ const known=allItems().find(i=>i.name.toLowerCase()===v);
+ if(known){$('aCat').value=known.cat;if(!$('aUnit').value)$('aUnit').value=known.unit||''}
+ else if(!catTouched)$('aCat').value=v?guess(v):'other';
+ snap();
+});
+for(const id of ['aQty','aUnit','aExp'])$(id).addEventListener('input',snap);
+$('addForm').addEventListener('submit',e=>{e.preventDefault();const b=byCode(openCode);if(!b)return;
+ const name=$('aName').value.trim();if(!name){$('aName').focus();return}
+ const qty=Math.max(0,Number($('aQty').value)||0),unit=$('aUnit').value.trim(),cat=$('aCat').value,exp=$('aExp').value;
+ const same=b.items.find(i=>i.name.toLowerCase()===name.toLowerCase()&&(i.unit||'').toLowerCase()===unit.toLowerCase()&&(i.exp||'')===exp);
+ if(same){same.qty=Number(same.qty)+qty;toast(`Added ${num(qty)} more ${name}`)}
+ else{b.items.push({id:uid(),name,qty,unit,cat,exp});toast(`Added ${name}`)}
+ persist(b);
+ $('aName').value='';$('aQty').value='1';$('aUnit').value='';$('aExp').value='';$('aCat').value='other';catTouched=false;
+ render();snap();$('aName').focus();
+});
+function editItem(id){const b=byCode(openCode),it=b&&b.items.find(x=>x.id===id);if(!it)return;
+ dialog(`<h2>Edit item</h2><form id="ef"><div class="grid">
+ <div><label for="eName">Item</label><input id="eName" value="${esc(it.name)}" required></div>
+ <div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label for="eQty">How many</label><input id="eQty" type="number" inputmode="decimal" min="0" step="any" value="${esc(num(it.qty))}"></div><div style="flex:2"><label for="eUnit">Unit</label><input id="eUnit" list="units" value="${esc(it.unit||'')}"></div></div>
+ <div><label for="eCat">Sort into</label><select id="eCat">${CATS.map(c=>`<option value="${c.k}"${c.k===it.cat?' selected':''}>${esc(c.n)}</option>`).join('')}</select></div>
+ <div><label for="eExp">Expires (optional)</label><input id="eExp" type="date" value="${esc(it.exp||'')}"></div>
+ <div><label for="eBin">Move to bin</label><select id="eBin">${[...bins].sort((x,y)=>x.code.localeCompare(y.code)).map(x=>`<option value="${esc(x.code)}"${x===b?' selected':''}>Bin ${esc(x.code)}${x.label?' – '+esc(x.label):''}</option>`).join('')}</select></div>
+ </div><div class="row"><button class="main">Save</button><button type="button" class="plain" id="eNo">Cancel</button><button type="button" class="danger" id="eDel">Remove item</button></div></form>`,box=>{
+  box.querySelector('#eNo').onclick=closeDlg;
+  box.querySelector('#eDel').onclick=()=>{closeDlg();const at=b.items.indexOf(it);b.items.splice(at,1);persist(b);render();
+   toast(`Removed ${it.name}`,()=>{const bb=byCode(b.code);if(!bb)return;bb.items.splice(Math.min(at,bb.items.length),0,it);persist(bb);render()})};
+  box.querySelector('#ef').onsubmit=e=>{e.preventDefault();const g=s=>box.querySelector(s).value;
+   it.name=g('#eName').trim()||it.name;it.qty=Math.max(0,Number(g('#eQty'))||0);it.unit=g('#eUnit').trim();it.cat=g('#eCat');it.exp=g('#eExp');
+   const to=g('#eBin');if(to!==b.code){const nb=byCode(to);b.items.splice(b.items.indexOf(it),1);nb.items.push(it);persist(nb);toast(`Moved to bin ${to}`)}
+   persist(b);closeDlg();render()}});
+}
+
+// ---- export ----
+let downloads=null;
+function stamp(){return today()}
+function sheetsData(){
+ const items=allItems(),tot=totals(items);
+ const master=[['Category','Item','Total','Unit','Bins (amount in each)','Earliest expiry']].concat(tot.map(r=>[CAT[r.cat].n,r.name,Number(num(r.qty)),r.unit,r.where.map(w=>w.code+' ('+num(w.qty)+')').join(', '),r.exp]));
+ const byBin=[['Bin','Label','Item','Amount','Unit','Category','Expires']];
+ for(const b of [...bins].sort((x,y)=>x.code.localeCompare(y.code))){if(!b.items.length)byBin.push([b.code,b.label||'','(empty)','','','',''])
+  for(const i of [...b.items].sort((x,y)=>(x.cat+x.name).localeCompare(y.cat+y.name)))byBin.push([b.code,b.label||'',i.name,Number(num(i.qty)),i.unit||'',CAT[i.cat].n,i.exp||''])}
+ return {tot,master,byBin};
+}
+async function saveFile(filename,data){
+ $('dlMsg').textContent='';
+ if(!downloads){$('dlMsg').textContent='Downloads are not available here. Use Copy list instead, or open this page in claude.ai.';return}
+ try{await downloads.save({filename,data});$('dlMsg').textContent='Saved. Open it from your Files or Downloads to print.'}
+ catch(e){$('dlMsg').textContent=e&&e.code==='declined'?'Download cancelled.':e&&e.code==='host_unavailable'?'This app cannot save files. Open the page in a web browser.':'Could not save the file. Try again in a moment.'}
+}
+$('dlXlsx').addEventListener('click',()=>{
+ if(!bins.length){$('dlMsg').textContent='Add a bin first.';return}
+ if(!window.XLSX){$('dlMsg').textContent='The spreadsheet maker did not load. Check your connection and reload.';return}
+ const {tot,master,byBin}=sheetsData(),wb=XLSX.utils.book_new();
+ const add=(rows,name,widths)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=widths.map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,name)};
+ add(master,'Master list',[16,34,8,10,34,14]);
+ add(byBin,'By bin',[6,24,34,8,10,16,12]);
+ for(const c of CATS){const rs=tot.filter(r=>r.cat===c.k);if(rs.length)add([['Item','Total','Unit','Bins (amount in each)','Earliest expiry']].concat(rs.map(r=>[r.name,Number(num(r.qty)),r.unit,r.where.map(w=>w.code+' ('+num(w.qty)+')').join(', '),r.exp])),c.n.replace(/[^\w ]/g,'and').slice(0,31),[34,8,10,34,14])}
+ const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+ saveFile(`Prep inventory ${stamp()}.xlsx`,new Blob([out]));
+});
+$('dlHtml').addEventListener('click',()=>{
+ if(!bins.length){$('dlMsg').textContent='Add a bin first.';return}
+ const {tot}=sheetsData();let body='',last='';
+ for(const r of tot){if(r.cat!==last){if(last)body+='</tbody></table>';body+=`<h2>${esc(CAT[r.cat].n)}</h2><table><thead><tr><th>Item</th><th>Total</th><th>Bins</th><th>Expires</th></tr></thead><tbody>`;last=r.cat}
+  body+=`<tr><td>${esc(r.name)}</td><td><b>${esc(num(r.qty))}</b> ${esc(r.unit)}</td><td>${esc(r.where.map(w=>w.code+' ('+num(w.qty)+')').join(', '))}</td><td>${esc(fmtDate(r.exp))}</td></tr>`}
+ body+='</tbody></table><h2 style="break-before:page">What is in each bin</h2>';
+ for(const b of [...bins].sort((x,y)=>x.code.localeCompare(y.code)))body+=`<h3>Bin ${esc(b.code)}${b.label?' – '+esc(b.label):''}</h3><table><tbody>${b.items.map(i=>`<tr><td>${esc(i.name)}</td><td><b>${esc(num(i.qty))}</b> ${esc(i.unit||'')}</td><td>${esc(CAT[i.cat].n)}</td><td>${esc(fmtDate(i.exp))}</td></tr>`).join('')||'<tr><td>Empty</td></tr>'}</tbody></table>`;
+ const doc=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Prep inventory ${stamp()}</title><style>body{font:18px/1.4 Arial,sans-serif;margin:24px;color:#000}h1{font-size:32px;margin:0}h2{font-size:24px;margin:28px 0 6px;border-bottom:3px solid #000}h3{font-size:20px;margin:18px 0 4px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:6px 8px;text-align:left}th{background:#eee}tr{break-inside:avoid}</style></head><body><h1>Prep inventory</h1><p>Printed ${esc(fmtDate(stamp()))}</p>${body}</body></html>`;
+ saveFile(`Prep inventory ${stamp()}.html`,doc);
+});
+$('copyList').addEventListener('click',async()=>{
+ const {master}=sheetsData();const txt=master.map(r=>r.join('\t')).join('\n');
+ try{await navigator.clipboard.writeText(txt);$('dlMsg').textContent='Copied. Paste it into a spreadsheet or note.'}catch(e){$('dlMsg').textContent='Copying is blocked here. Use Download instead.'}
+});
+
+// ---- hot reload state ----
+const hot=window.claude?.hot;
+function snap(){hot?.snapshot?.(()=>({view,openCode,filt,q:$('q').value,draft:{n:$('aName').value,q:$('aQty').value,u:$('aUnit').value,c:$('aCat').value,e:$('aExp').value,t:catTouched}}))}
+function restore(d){d=d||{};if(d.q)$('q').value=d.q;if(d.filt)filt=d.filt;if(d.draft){$('aName').value=d.draft.n||'';$('aQty').value=d.draft.q||'1';$('aUnit').value=d.draft.u||'';if(d.draft.c)$('aCat').value=d.draft.c;$('aExp').value=d.draft.e||'';catTouched=!!d.draft.t}
+ show(d.view==='bin'&&d.openCode?'bin':(d.view||'find'),d.openCode??null)}
+hot?.ready?hot.ready(restore):restore(hot?.data);
+
+// ---- connect storage ----
+const slow=setTimeout(()=>{if(mode==='wait'){mode='slow';render()}},10000);
+function goLocal(){mode='local';clearTimeout(slow);try{bins=JSON.parse(localStorage.getItem(LS)||'[]')}catch(e){bins=[]}render()}
+(async()=>{
+ const use=window.claude?.use;
+ if(!use){goLocal();return}
+ use('downloads').then(d=>{downloads=d}).catch(()=>{});
+ try{db=await use('db')}catch(e){db=null}
+ if(!db){goLocal();return}
+ db.collection('bins').onSnapshot(s=>{
+  clearTimeout(slow);mode='live';
+  bins=s.docs.map(d=>{const x=JSON.parse(JSON.stringify(d.data()));x.code=d.id;x.items=Array.isArray(x.items)?x.items:[];return x});
+  render();
+ },()=>{clearTimeout(slow);mode='slow';render()});
+})();
+}
+</script>
+</body>
+</html>
