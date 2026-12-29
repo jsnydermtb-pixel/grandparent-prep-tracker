@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prep inventory</title>
-<meta name="claude:search" content="A large-print home inventory app for emergency and pantry supplies stored in numbered bins. Add a bin with a three-digit number, list what is inside and how much, and the app sorts everything into food, water, medical, tools, hygiene and power. Search for any item to see which bin holds it, see combined totals, and download the full list as a printable spreadsheet. Plain stone and black design with big buttons, like a storeroom ledger.">
+<meta name="claude:search" content="A large-print home inventory app for emergency and pantry supplies stored in numbered bins. Add a bin with a three-digit number, list what is inside and how much, and the app sorts everything into food, water, medical, tools, hygiene and power. A photo helper gives a ready-made prompt for any AI app and reads the pasted answer back in. Search for any item to see which bin holds it, see combined totals, and download the full list as a printable spreadsheet. Plain stone and black design with big buttons, like a storeroom ledger.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -85,6 +85,13 @@ tr.cat td{background:var(--ink);color:var(--bg);font-weight:800;font-size:20px}
 #dlg[hidden]{display:none}
 #dlg .box{background:var(--panel);color:var(--ink);border-radius:18px;padding:22px;width:min(100%,520px);max-height:90vh;overflow:auto}
 #dlg .box h2{margin-top:0}
+#dlg .box.wide{width:min(100%,700px)}
+textarea{font:inherit;font-size:17px;width:100%;min-height:150px;padding:10px 12px;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--ink);margin-top:8px}
+textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+ol.steps{padding-left:1.3em;margin:0 0 14px}ol.steps li{margin-bottom:18px}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--soft)}
+.prev .it{grid-template-columns:minmax(0,1fr) auto}
+.prev .x{min-height:44px;min-width:44px;padding:0;font-size:20px}
 #dlg .grid{display:grid;gap:12px;margin:12px 0 18px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 14px 12px 20px;border-radius:14px;display:flex;gap:12px;align-items:center;z-index:30;font-weight:600;max-width:calc(100% - 32px)}
 #toast[hidden]{display:none}
@@ -143,6 +150,7 @@ tr.cat td{background:var(--ink);color:var(--bg);font-weight:800;font-size:20px}
    <div><div class="lab" id="bLab"></div><div class="note" id="bCount"></div></div>
   </div>
   <div class="row">
+   <button class="main" id="photoBtn">Add many from a photo</button>
    <button class="plain" id="editBin">Rename / move bin</button>
    <button class="danger" id="delBin">Delete bin</button>
   </div>
@@ -212,7 +220,7 @@ const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
 
 // ---- state ----
 let bins=[];          // [{code,label,items:[{id,name,qty,unit,cat,exp}]}]
-let db=null,mode='wait',view='find',openCode=null,filt='all',catTouched=false;
+let db=null,mode='wait',view='find',openCode=null,filt='all',catTouched=false,pasteOpen=false,pasteTxt='';
 const byCode=c=>bins.find(b=>b.code===c);
 const LS='prep-inventory-bins-v1';
 
@@ -238,7 +246,7 @@ $('toastUndo').addEventListener('click',()=>{const f=undoFn;$('toast').hidden=tr
 
 // ---- dialog ----
 function dialog(html,onReady){$('dlgBox').innerHTML=html;$('dlg').hidden=false;onReady&&onReady($('dlgBox'));const f=$('dlgBox').querySelector('input,select,button');f&&f.focus()}
-function closeDlg(){$('dlg').hidden=true;$('dlgBox').innerHTML=''}
+function closeDlg(){$('dlg').hidden=true;$('dlgBox').innerHTML='';$('dlgBox').className='box';if(pasteOpen){pasteOpen=false;snap()}}
 $('dlg').addEventListener('click',e=>{if(e.target.id==='dlg')closeDlg()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dlg').hidden)closeDlg()});
 function ask(title,text,yes,fn){dialog(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="row"><button class="danger" id="dYes">${esc(yes)}</button><button class="plain" id="dNo">Cancel</button></div>`,b=>{b.querySelector('#dYes').onclick=()=>{closeDlg();fn()};b.querySelector('#dNo').onclick=closeDlg})}
@@ -401,6 +409,97 @@ function editItem(id){const b=byCode(openCode),it=b&&b.items.find(x=>x.id===id);
    persist(b);closeDlg();render()}});
 }
 
+// ---- photo helper: AI prompt + paste back ----
+const PROMPT=`Look at this photo of a storage bin of emergency supplies. List every item you can see and count each one as closely as you can.
+
+Reply with ONLY the list, one item per line, in exactly this format:
+Item name | amount | unit | category | expiration date
+
+Rules:
+- category must be one of: Food, Water, Medical, Tools, Hygiene, Power & light, Other
+- unit is one short word such as each, cans, jars, boxes, bags, bottles, packs, rolls, lbs, gallons
+- expiration date is YYYY-MM-DD only if you can read it on the label; otherwise leave it blank
+- put identical items on one line with the total amount
+- if you cannot count exactly, give your best estimate as a plain number
+- be specific with names (for example "Canned green beans", not just "cans")
+- no title, no numbering, no table, no notes before or after the list
+
+Example:
+Canned green beans | 12 | cans | Food | 2027-03-01
+AA batteries | 24 | each | Power & light |
+Gauze pads | 1 | boxes | Medical |`;
+
+function matchCat(s){s=(s||'').toLowerCase().trim();if(!s)return '';
+ for(const c of CATS)if(s===c.k||c.n.toLowerCase().startsWith(s)||s.startsWith(c.k))return c.k;
+ if(/light|fuel|energy|battery/.test(s))return 'power';if(/first.?aid|health|med/.test(s))return 'medical';
+ if(/clean|sanit|toilet/.test(s))return 'hygiene';if(/drink/.test(s))return 'water';if(/tool|hardware/.test(s))return 'tools';return ''}
+function parseDate(s){s=(s||'').trim();let m;
+ if(m=s.match(/(\d{4})-(\d{1,2})(?:-(\d{1,2}))?/))return m[1]+'-'+m[2].padStart(2,'0')+'-'+(m[3]||'1').padStart(2,'0');
+ if(m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))return m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0');
+ if(m=s.match(/^(\d{1,2})\/(\d{4})$/))return m[2]+'-'+m[1].padStart(2,'0')+'-01';
+ return ''}
+function parseList(txt){
+ const out=[];
+ for(let l of String(txt).split(/\r?\n/)){
+  l=l.trim();if(!l||l.startsWith('```')||/^[\s|:\-+=]+$/.test(l)||/:\s*$/.test(l))continue;
+  if(!/[|\t\d]/.test(l)&&l.split(/\s+/).length>5)continue;
+  l=l.replace(/^(?:[-*•]|\d+[.)])\s+/,'').replace(/\*\*/g,'').replace(/^\|/,'').replace(/\|$/,'').trim();
+  let p=l.includes('|')?l.split('|'):l.includes('\t')?l.split('\t'):[l];
+  p=p.map(x=>x.trim());
+  if(/^(item|item name|name)$/i.test(p[0]))continue;
+  let name=p[0],qty=NaN,unit=p[2]||'',cat=matchCat(p[3]),exp=parseDate(p[4]);
+  if(p.length>1){const m=String(p[1]).match(/\d+(?:\.\d+)?/);qty=m?Number(m[0]):NaN}
+  else{let m;
+   if(m=l.match(/^(\d+(?:\.\d+)?)\s*(?:x\s+)?(.+)$/i)){qty=Number(m[1]);name=m[2]}
+   else if(m=l.match(/^(.+?)\s*(?:[x×:\-–]|,)\s*(\d+(?:\.\d+)?)\s*([a-z]+)?\s*$/i)){name=m[1];qty=Number(m[2]);unit=m[3]||''}}
+  name=name.replace(/[:\-–]+$/,'').trim();name=name.charAt(0).toUpperCase()+name.slice(1);
+  if(!name||name.length>80)continue;
+  out.push({name,qty:isFinite(qty)?qty:1,unit:unit||'each',cat:cat||guess(name),exp});
+ }
+ return out;
+}
+function photoHelper(){
+ const b=byCode(openCode);if(!b)return;
+ pasteOpen=true;let rows=[];
+ dialog(`<h2>Add many items from a photo</h2>
+ <ol class="steps">
+  <li><b>Take a picture</b> of everything in bin ${esc(b.code)}. Spread things out so labels show. For a very full bin, take a few pictures and do these steps for each one.</li>
+  <li><b>Copy the instructions</b> below, then paste them into an AI app such as ChatGPT, Claude or Gemini and attach the picture.
+   <div class="row" style="margin-top:10px"><button class="main" type="button" id="pCopy">Copy instructions</button></div>
+   <p class="err" id="pMsg" role="status"></p>
+   <details id="pDet"><summary>Show the instructions</summary><textarea readonly id="pPrompt" style="min-height:220px"></textarea></details></li>
+  <li><b>Copy the AI's answer</b> and paste it into this box.
+   <textarea id="pTxt" placeholder="Paste the AI's list here"></textarea></li>
+ </ol>
+ <div id="pPrev" class="prev"></div>
+ <div class="row" style="margin-top:14px"><button class="main" type="button" id="pAdd" disabled>Add items</button><button class="plain" type="button" id="pNo">Close</button></div>`,box=>{
+  box.className='box wide';
+  const q=s=>box.querySelector(s);
+  q('#pPrompt').value=PROMPT;q('#pTxt').value=pasteTxt;
+  const draw=()=>{
+   q('#pAdd').disabled=!rows.length;
+   q('#pAdd').textContent=rows.length?`Add ${rows.length} ${rows.length===1?'item':'items'} to bin ${b.code}`:'Add items';
+   q('#pPrev').innerHTML=rows.length?`<h3 style="margin-top:0">Check the list (${rows.length})</h3><p class="note">Tap ✕ to drop anything wrong. You can fix amounts after adding, with Edit or − and +.</p><div class="list">${rows.map((r,i)=>`<div class="it"><div><div class="n">${esc(r.name)}</div><div class="m"><b>${esc(num(r.qty))} ${esc(r.unit)}</b> · ${chip(r.cat)} ${r.exp?'· '+expTxt(r.exp):''}</div></div><button class="plain x" type="button" data-px="${i}" aria-label="Drop ${esc(r.name)}">✕</button></div>`).join('')}</div>`
+    :q('#pTxt').value.trim()?`<p class="err">Couldn't read any items. Each line should look like: Rice | 20 | lbs | Food |</p>`:'';
+  };
+  const read=()=>{pasteTxt=q('#pTxt').value;rows=parseList(pasteTxt);draw();snap()};
+  q('#pTxt').addEventListener('input',read);
+  q('#pPrev').addEventListener('click',e=>{const x=e.target.closest('[data-px]');if(!x)return;rows.splice(Number(x.dataset.px),1);draw()});
+  q('#pCopy').onclick=async()=>{try{await navigator.clipboard.writeText(PROMPT);q('#pMsg').textContent='Copied. Now paste it into your AI app with the picture.'}
+   catch(e){q('#pDet').open=true;q('#pPrompt').focus();q('#pPrompt').select();q('#pMsg').textContent='Copying is blocked here. Press and hold in the box below, then choose Select All and Copy.'}};
+  q('#pNo').onclick=closeDlg;
+  q('#pAdd').onclick=()=>{const bb=byCode(b.code);if(!bb||!rows.length)return;
+   const before=JSON.parse(JSON.stringify(bb.items)),n=rows.length;
+   for(const r of rows){const same=bb.items.find(i=>i.name.toLowerCase()===r.name.toLowerCase()&&(i.unit||'').toLowerCase()===r.unit.toLowerCase()&&(i.exp||'')===r.exp);
+    if(same)same.qty=Number(same.qty)+r.qty;else bb.items.push({id:uid(),...r})}
+   persist(bb);pasteTxt='';closeDlg();render();
+   toast(`Added ${n} ${n===1?'item':'items'} to bin ${bb.code}`,()=>{const x=byCode(bb.code);if(!x)return;x.items=before;persist(x);render()})};
+  if(pasteTxt)read();
+ });
+ snap();
+}
+$('photoBtn').addEventListener('click',photoHelper);
+
 // ---- export ----
 let downloads=null;
 function stamp(){return today()}
@@ -446,9 +545,10 @@ $('copyList').addEventListener('click',async()=>{
 
 // ---- hot reload state ----
 const hot=window.claude?.hot;
-function snap(){hot?.snapshot?.(()=>({view,openCode,filt,q:$('q').value,draft:{n:$('aName').value,q:$('aQty').value,u:$('aUnit').value,c:$('aCat').value,e:$('aExp').value,t:catTouched}}))}
+function snap(){hot?.snapshot?.(()=>({view,openCode,filt,q:$('q').value,paste:pasteOpen?{t:pasteTxt}:null,draft:{n:$('aName').value,q:$('aQty').value,u:$('aUnit').value,c:$('aCat').value,e:$('aExp').value,t:catTouched}}))}
 function restore(d){d=d||{};if(d.q)$('q').value=d.q;if(d.filt)filt=d.filt;if(d.draft){$('aName').value=d.draft.n||'';$('aQty').value=d.draft.q||'1';$('aUnit').value=d.draft.u||'';if(d.draft.c)$('aCat').value=d.draft.c;$('aExp').value=d.draft.e||'';catTouched=!!d.draft.t}
- show(d.view==='bin'&&d.openCode?'bin':(d.view||'find'),d.openCode??null)}
+ show(d.view==='bin'&&d.openCode?'bin':(d.view||'find'),d.openCode??null);
+ if(d.paste&&d.view==='bin'){pasteTxt=d.paste.t||'';const tryOpen=n=>{if(byCode(openCode))photoHelper();else if(n<40)setTimeout(()=>tryOpen(n+1),500)};tryOpen(0)}}
 hot?.ready?hot.ready(restore):restore(hot?.data);
 
 // ---- connect storage ----
