@@ -195,6 +195,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 {
+const inClaude=!!window.claude?.use;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CATS=[
@@ -266,7 +267,7 @@ function render(){
  const items=allItems();
  const count=items.reduce((a,i)=>a+(Number(i.qty)||0),0);
  $('sum').textContent=mode==='wait'?'Loading your bins…':`${bins.length} ${bins.length===1?'bin':'bins'} · ${items.length} kinds of items · ${num(count)} things in all`;
- $('banner').innerHTML=mode==='local'?'<div class="banner">Saving on this device only. Sign in to Claude to keep the list safe and see it on other phones.</div>':mode==='slow'?'<div class="banner">Still connecting to your saved list…</div>':'';
+ $('banner').innerHTML=mode==='local'?(inClaude?'<div class="banner">Saving on this device only. Sign in to Claude to keep the list safe and see it on other phones.</div>':'<div class="banner">Your list is saved on this phone or computer only. To keep a backup, use Print to download it now and then.</div>'):mode==='slow'?'<div class="banner">Still connecting to your saved list…</div>':'';
  $('names').innerHTML=[...new Set(items.map(i=>i.name))].sort().map(n=>`<option value="${esc(n)}">`).join('');
  if(view==='find')renderFind(items);
  if(view==='bins')renderBins();
@@ -513,7 +514,13 @@ function sheetsData(){
 }
 async function saveFile(filename,data){
  $('dlMsg').textContent='';
- if(!downloads){$('dlMsg').textContent='Downloads are not available here. Use Copy list instead, or open this page in claude.ai.';return}
+ if(!downloads){
+  if(inClaude){$('dlMsg').textContent='Downloads are not available here. Use Copy list instead, or open this page in claude.ai.';return}
+  try{const blob=data instanceof Blob?data:new Blob([data],{type:'text/html'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+   a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+   $('dlMsg').textContent='Saved. Open it from your Files or Downloads to print.'}
+  catch(e){$('dlMsg').textContent='Could not save the file. Use Copy list instead.'}
+  return}
  try{await downloads.save({filename,data});$('dlMsg').textContent='Saved. Open it from your Files or Downloads to print.'}
  catch(e){$('dlMsg').textContent=e&&e.code==='declined'?'Download cancelled.':e&&e.code==='host_unavailable'?'This app cannot save files. Open the page in a web browser.':'Could not save the file. Try again in a moment.'}
 }
